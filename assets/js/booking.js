@@ -186,11 +186,25 @@ async function handleGcashReturn(kind, id) {
 }
 
 /* ---------- My bookings ---------- */
-async function loadMine() {
+let lastMineSig = '';
+async function loadMine(quiet) {
   const v = $('#v-mine');
-  if (!CB.user) { v.innerHTML = '<div class="card empty">Log in to see your bookings.<br><br><button class="btn" id="m-login">Log in</button></div>'; $('#m-login').onclick = () => openAuth('login', { stay: true, onDone: loadMine }); return; }
-  v.innerHTML = '<div class="spin">Loading your bookings…</div>';
-  let r; try { r = await api('api/get_bookings.php'); } catch (e) { v.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  if (!CB.user) {
+    lastMineSig = '';
+    v.innerHTML = '<div class="card empty">Log in to see your bookings.<br><br><button class="btn" id="m-login">Log in</button></div>';
+    $('#m-login').onclick = () => openAuth('login', { stay: true, onDone: loadMine });
+    return;
+  }
+  if (!quiet) v.innerHTML = '<div class="spin">Loading your bookings…</div>';
+  let r;
+  try { r = await api('api/get_bookings.php?_t=' + Date.now()); }
+  catch (e) { if (!quiet) v.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  if (S.tab !== 'mine') return;
+
+  const sig = JSON.stringify({ filter: S.filter, bookings: r.bookings, payments: r.payments });
+  if (quiet && sig === lastMineSig) return;
+  lastMineSig = sig;
+
   const f = { upcoming: b => ['Pending', 'Confirmed'].includes(b.booking_status), completed: b => b.booking_status === 'Completed', all: () => true }[S.filter];
   const list = r.bookings.filter(f);
   v.innerHTML = `<div class="tabs">${[['upcoming', 'Upcoming'], ['completed', 'Completed'], ['all', 'Booking history']].map(([k, t]) => `<button class="tab ${S.filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
@@ -208,6 +222,8 @@ async function loadMine() {
     if (b.dataset.act === 'cancel' && confirm(b.dataset.free === 'true' ? 'Cancel this booking? Any payment will be marked for refund.' : 'Cancel this reservation?')) guarded(b, async () => { const x = await api('api/cancel_booking.php', { id }); toast(x.message); loadMine(); });
   };
 }
+
+setInterval(() => { if (!document.hidden && S.tab === 'mine' && CB.user && !document.querySelector('dialog[open]')) loadMine(true); }, 5000);
 async function viewBooking(id) {
   const r = await api('api/get_booking.php?id=' + id), b = r.booking; const d = document.createElement('dialog');
   d.innerHTML = `<h2>${esc(b.booking_reference)}</h2>${summaryRows(b)}<h3 style="margin:14px 0 4px;font-size:15px">Payments</h3>${r.payments.length ? r.payments.map(p => `<div class="row"><span>${esc(p.transaction_reference)} · ${esc(p.payment_method)}</span><b>${peso(p.amount)} ${badge(p.payment_status)}</b></div>`).join('') : '<div class="row"><span>No payments yet</span></div>'}<div style="margin-top:16px"><button class="btn" autofocus>Close</button></div>`;
