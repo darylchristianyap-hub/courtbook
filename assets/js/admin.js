@@ -152,4 +152,66 @@ function start() {
   if (ok()) return start();
   if (CB.user) $('#gate p').textContent = 'Your account does not have staff access.';
   $('#g-login').onclick = () => openAuth('login', { onDone: r => { ok() ? location.reload() : toast('That account does not have staff access.', true); }, stay: true });
+
+// =========================================================================
+// LIVE AUTO-REFRESH FOR STAFF DASHBOARD & BOOKINGS TABLE (EVERY 5 SECONDS)
+// =========================================================================
+(function startAdminLiveSync() {
+  let lastBookingsSig = '';
+  let lastDashSig = '';
+
+  setInterval(async () => {
+    // Pause polling if browser tab is hidden or a modal/dialog is open
+    if (document.hidden) return;
+    if (document.querySelector('dialog[open], .modal.open, .modal.show')) return;
+
+    // 1. Refresh the "Bookings" tab if it is currently visible
+    const bookingsView = document.querySelector('#v-bookings, [data-view="bookings"], .bookings-table');
+    const isBookingsVisible = bookingsView && bookingsView.offsetParent !== null;
+
+    if (isBookingsVisible) {
+      try {
+        const res = await fetch('admin/manage_bookings.php?_t=' + Date.now(), {
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const sig = JSON.stringify(data.bookings || []);
+          const first = lastBookingsSig === '';
+          if (sig !== lastBookingsSig) {
+            lastBookingsSig = sig;
+            if (!first) {
+              if (typeof loadBookings === 'function') await loadBookings(true);
+              else document.querySelector('#filter-btn, button[type="submit"]')?.click();
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 2. Refresh the main "Dashboard" overview tab if it is currently visible
+    const dashView = document.querySelector('#v-dash, #v-dashboard, [data-view="dashboard"]');
+    const isDashVisible = dashView && dashView.offsetParent !== null;
+
+    if (isDashVisible && typeof loadDash === 'function') {
+      try {
+        const res = await fetch('api/dashboard_stats.php?_t=' + Date.now(), {
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const sig = JSON.stringify(data.upcoming || []);
+          const first = lastDashSig === '';
+          if (sig !== lastDashSig) {
+            lastDashSig = sig;
+            if (!first) await loadDash(true);
+          }
+        }
+      } catch (e) {}
+    }
+  }, 5000);
+})();
+
 })();
