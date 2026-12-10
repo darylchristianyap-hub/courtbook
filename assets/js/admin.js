@@ -145,6 +145,34 @@ async function reports() {
 function start() {
   $('#gate').hidden = true; $('#shell').hidden = false; $('#role').textContent = CB.user.role.toUpperCase();
   $('#menu').onclick = e => { const b = e.target.closest('[data-k]'); if (b) show(b.dataset.k); }; show('dash');
+
+  // Auto-refresh Dashboard, Bookings, and Payments every 5 seconds when data changes
+  let lastLiveSig = '';
+  setInterval(async () => {
+    if (document.hidden || document.querySelector('dialog[open]')) return;
+    const ae = document.activeElement;
+    if (ae && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName)) return;
+
+    try {
+      if (cur === 'bookings' && $('#flt')) {
+        const p = new URLSearchParams(new FormData($('#flt')));
+        [...p.keys()].forEach(k => !p.get(k) && p.delete(k));
+        p.set('_t', Date.now());
+        const r = await api('admin/manage_bookings.php?' + p);
+        const sig = 'bookings:' + JSON.stringify(r.bookings);
+        if (sig !== lastLiveSig) { lastLiveSig = sig; await loadBookings(); }
+      } else if (cur === 'dash') {
+        const r = await api('api/dashboard_stats.php?_t=' + Date.now());
+        const sig = 'dash:' + JSON.stringify({ b: r.bookings_today, p: r.pending_payments, v: r.awaiting_verification, u: r.upcoming });
+        if (sig !== lastLiveSig) { lastLiveSig = sig; await dash(); }
+      } else if (cur === 'payments' && $('#ps')) {
+        const st = $('#ps').value || 'Pending';
+        const r = await api('admin/manage_payments.php?status=' + encodeURIComponent(st) + '&_t=' + Date.now());
+        const sig = 'payments:' + JSON.stringify(r.payments);
+        if (sig !== lastLiveSig) { lastLiveSig = sig; await payments(st); }
+      }
+    } catch (e) {}
+  }, 5000);
 }
 (async () => {
   await initSession().catch(e => toast(e.message, true));
@@ -152,67 +180,4 @@ function start() {
   if (ok()) return start();
   if (CB.user) $('#gate p').textContent = 'Your account does not have staff access.';
   $('#g-login').onclick = () => openAuth('login', { onDone: r => { ok() ? location.reload() : toast('That account does not have staff access.', true); }, stay: true });
-
-// =========================================================================
-// LIVE AUTO-REFRESH FOR STAFF DASHBOARD & BOOKINGS TABLE (EVERY 5 SECONDS)
-// =========================================================================
-(function startAdminLiveSync() {
-  let lastBookingsSig = '';
-  let lastDashSig = '';
-
-  setInterval(async () => {
-    // Pause polling if browser tab is hidden, typing in an input, or a modal/dialog is open
-    if (document.hidden) return;
-    if (document.querySelector('dialog[open], .modal.open, .modal.show')) return;
-    const activeEl = document.activeElement;
-    if (activeEl && ['INPUT', 'SELECT', 'TEXTAREA'].includes(activeEl.tagName)) return;
-
-    // 1. Refresh the "Bookings" tab if it is currently visible
-    const bookingsView = document.querySelector('#v-bookings, [data-view="bookings"], .bookings-table');
-    const isBookingsVisible = bookingsView && bookingsView.offsetParent !== null;
-
-    if (isBookingsVisible) {
-      try {
-        const res = await fetch('admin/manage_bookings.php?_t=' + Date.now(), {
-          credentials: 'same-origin',
-          cache: 'no-store'
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const sig = JSON.stringify(data.bookings || []);
-          const first = lastBookingsSig === '';
-          if (sig !== lastBookingsSig) {
-            lastBookingsSig = sig;
-            if (!first) {
-              if (typeof loadBookings === 'function') await loadBookings(true);
-              else document.querySelector('#filter-btn, button[type="submit"]')?.click();
-            }
-          }
-        }
-      } catch (e) {}
-    }
-
-    // 2. Refresh the main "Dashboard" overview tab if it is currently visible
-    const dashView = document.querySelector('#v-dash, #v-dashboard, [data-view="dashboard"]');
-    const isDashVisible = dashView && dashView.offsetParent !== null;
-
-    if (isDashVisible && typeof loadDash === 'function') {
-      try {
-        const res = await fetch('api/dashboard_stats.php?_t=' + Date.now(), {
-          credentials: 'same-origin',
-          cache: 'no-store'
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const sig = JSON.stringify(data.upcoming || []);
-          const first = lastDashSig === '';
-          if (sig !== lastDashSig) {
-            lastDashSig = sig;
-            if (!first) await loadDash(true);
-          }
-        }
-      } catch (e) {}
-    }
-  }, 5000);
-})();
 })();
