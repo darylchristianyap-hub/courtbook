@@ -1,0 +1,16 @@
+.git
+.gitignore
+.gitattributes
+.dockerignore
+Dockerfile
+.env
+.env.*
+config/mail.php
+config/payments.php
+config/sms.php
+tests
+check.php
+*.md
+uploads/avatars/*
+uploads/proofs/*
+uploads/qr/*

@@ -1,0 +1,9 @@
+.env
+config/mail.php
+config/payments.php
+config/sms.php
+uploads/avatars/*
+uploads/proofs/*
+uploads/qr/*
+!uploads/*/.gitkeep
+!uploads/*/.htaccess
