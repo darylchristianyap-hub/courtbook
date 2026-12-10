@@ -176,3 +176,121 @@ INSERT INTO pricing (court_id, pricing_type, start_time, end_time, hourly_rate)
  SELECT id, 'peak', '17:00:00', '22:00:00', 350 FROM courts;
 INSERT INTO pricing (court_id, pricing_type, start_time, end_time, hourly_rate)
  SELECT id, 'off-peak', '06:00:00', '17:00:00', 250 FROM courts;
+
+
+DROP TRIGGER IF EXISTS trg_booking_status_notify;
+DROP TRIGGER IF EXISTS trg_user_password_bump;
+DROP FUNCTION IF EXISTS fn_calculate_court_fee;
+DROP FUNCTION IF EXISTS fn_player_confirmed_bookings;
+DROP PROCEDURE IF EXISTS sp_expire_held_bookings;
+DROP PROCEDURE IF EXISTS sp_get_court_daily_revenue;
+
+DELIMITER //
+
+CREATE TRIGGER trg_booking_status_notify
+AFTER UPDATE ON bookings
+FOR EACH ROW
+BEGIN
+    IF OLD.booking_status <> NEW.booking_status THEN
+        IF NEW.booking_status IN ('Cancelled', 'Expired') THEN
+            DELETE FROM booking_slots WHERE booking_id = NEW.id;
+        END IF;
+
+        IF NEW.user_id IS NOT NULL THEN
+            INSERT INTO notifications (user_id, title, message, is_read, created_at)
+            VALUES (
+                NEW.user_id,
+                CONCAT('Booking ', NEW.booking_status),
+                CONCAT('Your booking (', NEW.booking_reference, ') on ', NEW.booking_date, ' is now ', NEW.booking_status, '.'),
+                0,
+                NOW()
+            );
+        END IF;
+    END IF;
+END //
+
+CREATE TRIGGER trg_user_password_bump
+BEFORE UPDATE ON users
+FOR EACH ROW
+BEGIN
+    IF OLD.password <> NEW.password THEN
+        SET NEW.pw_version = OLD.pw_version + 1;
+    END IF;
+END //
+
+CREATE FUNCTION fn_calculate_court_fee(
+    p_court_id INT UNSIGNED,
+    p_start_time TIME,
+    p_duration_hours TINYINT UNSIGNED
+)
+RETURNS DECIMAL(10,2)
+READS SQL DATA
+BEGIN
+    DECLARE v_rate DECIMAL(10,2);
+
+    SELECT hourly_rate INTO v_rate
+    FROM pricing
+    WHERE court_id = p_court_id
+      AND p_start_time >= start_time
+      AND p_start_time < end_time
+    LIMIT 1;
+
+    IF v_rate IS NULL THEN
+        SELECT hourly_rate INTO v_rate
+        FROM courts
+        WHERE id = p_court_id
+        LIMIT 1;
+    END IF;
+
+    RETURN ROUND(IFNULL(v_rate, 0) * p_duration_hours, 2);
+END //
+
+CREATE FUNCTION fn_player_confirmed_bookings(
+    p_user_id INT UNSIGNED
+)
+RETURNS INT
+READS SQL DATA
+BEGIN
+    DECLARE v_count INT DEFAULT 0;
+
+    SELECT COUNT(*) INTO v_count
+    FROM bookings
+    WHERE user_id = p_user_id
+      AND booking_status IN ('Confirmed', 'Completed');
+
+    RETURN v_count;
+END //
+
+CREATE PROCEDURE sp_expire_held_bookings()
+BEGIN
+    UPDATE bookings
+    SET booking_status = 'Expired'
+    WHERE booking_status = 'Pending'
+      AND pay_at_venue = 0
+      AND held_until IS NOT NULL
+      AND held_until < NOW();
+
+    SELECT ROW_COUNT() AS expired_bookings_count;
+END //
+
+CREATE PROCEDURE sp_get_court_daily_revenue(
+    IN p_report_date DATE
+)
+BEGIN
+    SELECT
+        c.id AS court_id,
+        c.court_name,
+        COUNT(b.id) AS total_bookings,
+        IFNULL(SUM(b.duration_hours), 0) AS total_hours_booked,
+        IFNULL(SUM(CASE WHEN b.payment_status = 'Paid' THEN b.total_amount ELSE 0 END), 0.00) AS collected_revenue,
+        IFNULL(SUM(CASE WHEN b.payment_status IN ('Unpaid', 'Pending', 'Partially Paid', 'Pay at Venue') THEN b.total_amount ELSE 0 END), 0.00) AS pending_revenue
+    FROM courts c
+    LEFT JOIN bookings b
+        ON c.id = b.court_id
+        AND b.booking_date = p_report_date
+        AND b.booking_status NOT IN ('Cancelled', 'Expired')
+    GROUP BY c.id, c.court_name
+    ORDER BY c.id ASC;
+END //
+
+DELIMITER ;
