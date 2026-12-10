@@ -25,7 +25,7 @@
     const c = await api('api/get_courts.php'), list = c.courts, first = list[0];
     const peak = Math.max(...list.map(x => +x.peak_rate || +x.hourly_rate)), off = Math.min(...list.map(x => +x.offpeak_rate || +x.hourly_rate));
     $('#hours').innerHTML = [['Open daily', `${fmtTime(v.open_time)} – ${fmtTime(v.close_time)}`, 'Book up to ' + v.advance_days + ' days ahead'], ['Courts', `${list.length} indoor court${list.length === 1 ? '' : 's'}`, list.map(x => x.court_name).join(', ')],
-      ['Rates', `${peak === off ? peso(peak) : peso(off) + ' off-peak · ' + peso(peak) + ' peak'}`, 'Per court, per hour'], ['Find us', '[VENUE ADDRESS]', 'Free cancellation ' + v.free_cancel_hours + 'h ahead']]
+      ['Rates', `${peak === off ? peso(peak) : peso(off) + ' off-peak · ' + peso(peak) + ' peak'}`, 'Per court, per hour'], ['Find us', 'Panabo City, Davao del Norte', 'Free cancellation ' + v.free_cancel_hours + 'h ahead']]
       .map(([a, b, d]) => `<div><small>${esc(a)}</small><strong>${esc(b)}</strong><span>${esc(d)}</span></div>`).join('');
     if (first) $('#f-name').textContent = first.court_name + ' · Featured';
     const a = await api('api/get_availability.php?date=' + ymd(new Date()));
