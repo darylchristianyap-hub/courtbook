@@ -8,7 +8,7 @@ $courts = (int)$q("SELECT COUNT(*) FROM courts WHERE status = 'available'");
 $blockedHrs = (float)$q("SELECT COALESCE(SUM(TIME_TO_SEC(TIMEDIFF(k.end_time, k.start_time))) / 3600, 0) FROM court_blocks k JOIN courts c ON c.id = k.court_id WHERE k.block_date = ? AND c.status = 'available'", [$today]);
 $capacity = max(0, $courts * $hours - $blockedHrs);
 $booked = (int)$q("SELECT COALESCE(SUM(duration_hours), 0) FROM bookings WHERE booking_date = ? AND $live", [$today]);
-$up = $pdo->prepare(BOOKING_SQL . " WHERE CONCAT(b.booking_date, ' ', b.start_time) >= ? AND b.booking_status IN ('Pending','Confirmed') ORDER BY b.booking_date, b.start_time LIMIT 10"); $up->execute([now_s()]);
+$up = $pdo->prepare(BOOKING_SQL . " WHERE CONCAT(b.booking_date, ' ', b.start_time) >= ? AND b.booking_status IN ('Pending','Confirmed') ORDER BY b.created_at DESC, b.id DESC LIMIT 10"); $up->execute([now_s()]);
 $hourly = $pdo->query("SELECT s.slot_hour h, COUNT(*) n FROM booking_slots s JOIN bookings b ON b.id = s.booking_id WHERE b.booking_status IN ('Confirmed','Completed','No-show') AND s.slot_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY h")->fetchAll(PDO::FETCH_KEY_PAIR);
 $by_hour = []; for ($h = $o; $h < $c; $h++) $by_hour[] = ['hour' => $h, 'bookings' => (int)($hourly[$h] ?? 0)];
 ok([

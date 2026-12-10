@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if (in('court_id')) { $w[] = 'b.court_id = ?'; $p[] = valid_id(in('court_id'), 'court'); }
     if (in('payment_status')) { $w[] = 'b.payment_status = ?'; $p[] = (string)in('payment_status'); }
     if (in('booking_status')) { $w[] = 'b.booking_status = ?'; $p[] = (string)in('booking_status'); }
-    $s = db()->prepare(BOOKING_SQL . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY b.booking_date DESC, b.start_time DESC LIMIT 300'); $s->execute($p);
+    $s = db()->prepare(BOOKING_SQL . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY b.created_at DESC, b.id DESC LIMIT 300'); $s->execute($p);
     ok(['bookings' => array_map('shape_booking', $s->fetchAll())]);
 }
 require_post();
