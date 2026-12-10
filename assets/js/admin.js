@@ -161,9 +161,11 @@ function start() {
   let lastDashSig = '';
 
   setInterval(async () => {
-    // Pause polling if browser tab is hidden or a modal/dialog is open
+    // Pause polling if browser tab is hidden, typing in an input, or a modal/dialog is open
     if (document.hidden) return;
     if (document.querySelector('dialog[open], .modal.open, .modal.show')) return;
+    const activeEl = document.activeElement;
+    if (activeEl && ['INPUT', 'SELECT', 'TEXTAREA'].includes(activeEl.tagName)) return;
 
     // 1. Refresh the "Bookings" tab if it is currently visible
     const bookingsView = document.querySelector('#v-bookings, [data-view="bookings"], .bookings-table');
@@ -213,5 +215,4 @@ function start() {
     }
   }, 5000);
 })();
-
 })();
